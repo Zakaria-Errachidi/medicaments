@@ -1,7 +1,5 @@
-// Nom de cache : changez ce numéro si vous modifiez les fichiers de
-// l'application (HTML/CSS/JS/images) pour forcer la mise à jour chez
-// les personnes qui l'ont déjà installée.
-const CACHE_NAME = "sante-app-v2";
+// Nom de cache mis à jour automatiquement par scripts/build.py
+const CACHE_NAME = "pharmacie-para-202ea4285d";
 
 const APP_SHELL = [
   "./",
@@ -9,6 +7,10 @@ const APP_SHELL = [
   "./style.css",
   "./app.js",
   "./manifest.json",
+  "./data/medicaments.min.json",
+  "./data/meta.json",
+  "./aliments.csv",
+  "./symptomes.csv",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./images/tab-medicaments.png",
@@ -17,16 +19,22 @@ const APP_SHELL = [
   "./images/aliments-banner.jpg"
 ];
 
-// Installation : met en cache les fichiers de l'application (pas les
-// CSV, qui doivent toujours être vérifiés en priorité sur le réseau)
+// Installation : met en cache l'interface et toutes les données pour
+// un fonctionnement immédiat hors connexion dès la 1re visite.
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL))
   );
-  self.skipWaiting();
 });
 
-// Activation : supprime les anciens caches
+// Permet à l'utilisateur d'activer immédiatement une mise à jour via le bandeau
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+// Activation : supprime tous les anciens caches
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys =>
@@ -36,23 +44,36 @@ self.addEventListener("activate", event => {
   self.clients.claim();
 });
 
-// Stratégie de récupération :
-// - tous les fichiers .csv (medicaments/aliments/symptomes) : réseau en
-//   priorité pour avoir les données à jour dès qu'il y a du réseau,
-//   avec copie de secours en cache si hors-ligne.
-// - autres fichiers : cache en priorité, réseau en secours.
+// Stratégie :
+// - Données (.json / .csv) : Stale-While-Revalidate (ouverture instantanée + MAJ en fond)
+// - Interface (HTML/CSS/JS/images) : Cache-First avec secours réseau
 self.addEventListener("fetch", event => {
-  const url = new URL(event.request.url);
+  if (event.request.method !== "GET") return;
 
-  if (url.pathname.endsWith(".csv")) {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  const isDataAsset =
+    url.pathname.endsWith(".csv") ||
+    url.pathname.endsWith("/medicaments.min.json") ||
+    url.pathname.endsWith("/meta.json");
+
+  if (isDataAsset) {
     event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-          return response;
+      caches.open(CACHE_NAME).then(cache =>
+        cache.match(event.request).then(cached => {
+          const networkPromise = fetch(event.request)
+            .then(response => {
+              if (response && response.ok) {
+                cache.put(event.request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached || new Response("", { status: 503, statusText: "Offline" }));
+
+          return cached || networkPromise;
         })
-        .catch(() => caches.match(event.request))
+      )
     );
     return;
   }
@@ -61,8 +82,10 @@ self.addEventListener("fetch", event => {
     caches.match(event.request).then(cached => {
       if (cached) return cached;
       return fetch(event.request).then(response => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        if (response && response.ok) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
         return response;
       });
     })

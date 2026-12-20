@@ -3,16 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
-<title>Santé au quotidien</title>
-<meta name="description" content="Rechercher un médicament, un aliment aux vertus proches d'un médicament, ou un symptôme">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<title>Abdelouahhab ERRACHIDI Para — Répertoire pharmacie</title>
+<meta name="description" content="Répertoire rapide de disponibilité des médicaments au Maroc (AMMPS), équivalents DCI, interactions alimentaires et aide-mémoire clinique">
 
 <!-- PWA -->
-<meta name="theme-color" content="#1B5E63">
+<meta name="theme-color" content="#0F4C4F">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Santé">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pharmacie">
 
 <link rel="stylesheet" href="style.css">
 </head>
@@ -20,107 +21,174 @@
 
 <header class="top-bar">
   <div class="top-bar-inner">
-    <span class="logo-mark" aria-hidden="true">
-      <svg viewBox="0 0 48 48" width="28" height="28">
-        <rect x="4" y="20" width="40" height="8" rx="4" fill="currentColor" transform="rotate(-45 24 24)"/>
-        <rect x="4" y="20" width="18" height="8" rx="4" fill="#ffffff" opacity="0.55" transform="rotate(-45 24 24)"/>
-      </svg>
-    </span>
-    <h1>Abdelouahhab ERRACHIDI Para</h1>
+    <div class="brand-wrap">
+      <span class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="30" height="30">
+          <rect x="20" y="7" width="8" height="34" rx="3" fill="currentColor"/>
+          <rect x="7" y="20" width="34" height="8" rx="3" fill="currentColor"/>
+          <circle cx="24" cy="24" r="4" fill="#0F4C4F" opacity="0.35"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <h1>Abdelouahhab ERRACHIDI Para</h1>
+        <p class="brand-subtitle">Répertoire pharmacie · Taza</p>
+      </div>
+    </div>
+
+    <button id="font-toggle-btn" class="font-toggle-btn" type="button" aria-pressed="false" title="Agrandir ou réduire la taille du texte">
+      <span class="font-toggle-icon" aria-hidden="true">A+</span>
+      <span class="font-toggle-label">Grand texte</span>
+    </button>
   </div>
 
   <!-- Menu principal -->
-  <nav class="tab-menu" aria-label="Sections">
-    <button class="tab-btn active" data-target="medicaments" type="button">
+  <nav class="tab-menu" role="tablist" aria-label="Sections de l'application">
+    <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="view-medicaments" data-target="medicaments" type="button">
       <img src="images/tab-medicaments.png" alt="" class="tab-icon">
       <span>Médicaments</span>
     </button>
-    <button class="tab-btn" data-target="aliments" type="button">
+    <button class="tab-btn" role="tab" aria-selected="false" aria-controls="view-aliments" data-target="aliments" type="button">
       <img src="images/tab-aliments.png" alt="" class="tab-icon">
       <span>Aliments</span>
     </button>
-    <button class="tab-btn" data-target="symptomes" type="button">
+    <button class="tab-btn" role="tab" aria-selected="false" aria-controls="view-symptomes" data-target="symptomes" type="button">
       <img src="images/tab-symptomes.png" alt="" class="tab-icon">
       <span>Symptômes</span>
     </button>
   </nav>
 </header>
 
+<!-- Bandeaux système discrets (masqués par défaut) -->
+<div id="offline-banner" class="system-banner system-offline" role="status" hidden>
+  <span>Mode hors-ligne — toutes les données restent consultables.</span>
+</div>
+<div id="update-banner" class="system-banner system-update" role="status" hidden>
+  <span>Nouvelle mise à jour disponible.</span>
+  <button id="update-reload-btn" type="button" class="system-action-btn">Actualiser</button>
+</div>
+
 <main>
 
   <!-- ================= SECTION MÉDICAMENTS ================= -->
-  <section id="view-medicaments" class="view active" aria-label="Recherche de médicaments">
+  <section id="view-medicaments" class="view active" role="tabpanel" aria-label="Recherche de médicaments">
     <div class="search-section">
       <label for="search-input-medicaments" class="search-label">
-        Tapez le nom d'une substance ou d'un médicament
+        Rechercher un médicament, une substance (DCI) ou un dosage
       </label>
       <div class="search-box">
-        <svg class="search-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+        <svg class="search-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
           <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/>
           <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
         <input id="search-input-medicaments" type="text" inputmode="search" autocomplete="off"
-               autocorrect="off" spellcheck="false" placeholder="Exemple : paracétamol, doliprane...">
-        <button class="clear-btn" data-clear="medicaments" aria-label="Effacer la recherche" hidden>✕</button>
+               autocorrect="off" spellcheck="false" placeholder="Ex : doliprane, paracétamol, 500 mg...">
+        <button class="clear-btn" data-clear="medicaments" type="button" aria-label="Effacer la recherche" hidden>✕</button>
       </div>
+
+      <!-- Filtres simples de disponibilité -->
+      <div id="filter-bar-medicaments" class="filter-bar" role="group" aria-label="Filtrer par disponibilité">
+        <button type="button" class="filter-btn filter-all active" data-filter="all" aria-pressed="true">
+          <span>Tous</span>
+          <span class="filter-count">—</span>
+        </button>
+        <button type="button" class="filter-btn filter-available" data-filter="available" aria-pressed="false">
+          <span>✓ Dispo</span>
+          <span class="filter-count">—</span>
+        </button>
+        <button type="button" class="filter-btn filter-unavailable" data-filter="unavailable" aria-pressed="false">
+          <span>✕ Non dispo</span>
+          <span class="filter-count">—</span>
+        </button>
+      </div>
+
+      <div id="context-banner-medicaments" class="context-banner" hidden></div>
       <p class="status-line" id="status-line-medicaments" aria-live="polite"></p>
     </div>
 
-    <section class="results" id="results-medicaments" aria-label="Résultats"></section>
+    <section class="results" id="results-medicaments" aria-label="Résultats médicaments"></section>
+
+    <div class="more-wrap" id="more-wrap-medicaments" hidden>
+      <button type="button" class="more-btn" id="more-btn-medicaments">Afficher plus de résultats</button>
+    </div>
 
     <section class="empty-state" id="empty-state-medicaments">
-      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
-        <circle cx="32" cy="32" r="30" fill="none" stroke="#C7D6D4" stroke-width="3"/>
-        <path d="M20 32 h24 M32 20 v24" stroke="#C7D6D4" stroke-width="3" stroke-linecap="round" transform="rotate(45 32 32)"/>
-      </svg>
-      <p>Commencez à taper pour voir les médicaments.</p>
-      <p class="empty-hint">Par exemple : « doliprane » ou « paracetamol »</p>
+      <div id="favorites-medicaments" class="chips-group chips-favorites" hidden></div>
+      <div id="recent-searches-medicaments" class="chips-group" hidden></div>
+
+      <div class="chips-group">
+        <p class="chips-title">Accès rapide :</p>
+        <div class="chips-list">
+          <button type="button" class="chip-btn" data-suggest="Doliprane">Doliprane</button>
+          <button type="button" class="chip-btn" data-suggest="Paracétamol">Paracétamol</button>
+          <button type="button" class="chip-btn" data-suggest="Amoxicilline">Amoxicilline</button>
+          <button type="button" class="chip-btn" data-suggest="Ibuprofène">Ibuprofène</button>
+          <button type="button" class="chip-btn" data-suggest="Oméprazole">Oméprazole</button>
+          <button type="button" class="chip-btn" data-suggest="Metformine">Metformine</button>
+        </div>
+      </div>
+
+      <div class="legend-box" aria-label="Légende des couleurs de disponibilité">
+        <p class="legend-title">Code couleur AMMPS :</p>
+        <ul class="legend-list">
+          <li><span class="legend-dot dot-available"></span><strong>Vert</strong> : Commercialisé en officine</li>
+          <li><span class="legend-dot dot-restricted"></span><strong>Orange</strong> : Hôpital (AO), Export ou AMM sans prix</li>
+          <li><span class="legend-dot dot-unavailable"></span><strong>Rouge</strong> : Non commercialisé, retiré ou suspendu</li>
+        </ul>
+      </div>
     </section>
 
     <section class="no-results" id="no-results-medicaments" hidden>
       <p><strong>Aucun médicament trouvé.</strong></p>
-      <p>Vérifiez l'orthographe ou essayez un mot plus court.</p>
+      <p>Vérifiez l'orthographe, essayez un mot plus court ou sélectionnez <strong>« Tous »</strong>.</p>
     </section>
 
     <section class="load-error" id="load-error-medicaments" hidden>
-      <p><strong>Impossible de charger la liste des médicaments.</strong></p>
-      <p>Vérifiez votre connexion internet, puis rechargez la page.</p>
+      <p><strong>Impossible de charger la base des médicaments.</strong></p>
+      <p>Vérifiez la connexion internet, puis rechargez la page.</p>
     </section>
   </section>
 
   <!-- ================= SECTION ALIMENTS ================= -->
-  <section id="view-aliments" class="view" aria-label="Aliments aux vertus proches de médicaments" hidden>
+  <section id="view-aliments" class="view" role="tabpanel" aria-label="Aliments, phyto et interactions" hidden>
     <img src="images/aliments-banner.jpg" alt="" class="section-banner">
-
-    <div class="disclaimer">
-      <strong>À visée éducative uniquement.</strong>
-    </div>
 
     <div class="search-section">
       <label for="search-input-aliments" class="search-label">
-        Tapez un aliment ou une substance (ex : ibuprofène)
+        Rechercher un aliment, une plante ou une interaction (ex : Sintrom, statine)
       </label>
       <div class="search-box">
-        <svg class="search-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+        <svg class="search-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
           <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/>
           <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
         <input id="search-input-aliments" type="text" inputmode="search" autocomplete="off"
-               autocorrect="off" spellcheck="false" placeholder="Exemple : gingembre, curcuma, aspirine...">
-        <button class="clear-btn" data-clear="aliments" aria-label="Effacer la recherche" hidden>✕</button>
+               autocorrect="off" spellcheck="false" placeholder="Ex : pamplemousse, helba, sintrom...">
+        <button class="clear-btn" data-clear="aliments" type="button" aria-label="Effacer la recherche" hidden>✕</button>
       </div>
       <p class="status-line" id="status-line-aliments" aria-live="polite"></p>
     </div>
 
-    <section class="results" id="results-aliments" aria-label="Résultats"></section>
+    <section class="results" id="results-aliments" aria-label="Résultats aliments"></section>
+
+    <div class="more-wrap" id="more-wrap-aliments" hidden>
+      <button type="button" class="more-btn" id="more-btn-aliments">Afficher plus de résultats</button>
+    </div>
 
     <section class="empty-state" id="empty-state-aliments">
-      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
-        <circle cx="32" cy="32" r="30" fill="none" stroke="#C7D6D4" stroke-width="3"/>
-        <path d="M20 32 h24 M32 20 v24" stroke="#C7D6D4" stroke-width="3" stroke-linecap="round" transform="rotate(45 32 32)"/>
-      </svg>
-      <p>Commencez à taper pour voir les aliments.</p>
-      <p class="empty-hint">Par exemple : « gingembre » ou « ibuprofène »</p>
+      <div class="chips-group">
+        <p class="chips-title">Accès rapide (aliments & interactions) :</p>
+        <div class="chips-list">
+          <button type="button" class="chip-btn" data-suggest="Pamplemousse">Pamplemousse</button>
+          <button type="button" class="chip-btn" data-suggest="Sintrom">Interaction Sintrom</button>
+          <button type="button" class="chip-btn" data-suggest="Gingembre">Gingembre</button>
+          <button type="button" class="chip-btn" data-suggest="Fenugrec">Fenugrec (Helba)</button>
+          <button type="button" class="chip-btn" data-suggest="Miel">Miel</button>
+          <button type="button" class="chip-btn" data-suggest="Thym">Thym (Zaâtar)</button>
+        </div>
+      </div>
+      <button type="button" class="browse-all-btn" id="browse-all-aliments">
+        Voir toute la liste des aliments
+      </button>
     </section>
 
     <section class="no-results" id="no-results-aliments" hidden>
@@ -130,41 +198,50 @@
 
     <section class="load-error" id="load-error-aliments" hidden>
       <p><strong>Impossible de charger la liste des aliments.</strong></p>
-      <p>Vérifiez votre connexion internet, puis rechargez la page.</p>
+      <p>Vérifiez la connexion internet, puis rechargez la page.</p>
     </section>
   </section>
 
   <!-- ================= SECTION SYMPTÔMES ================= -->
-  <section id="view-symptomes" class="view" aria-label="Recherche de symptômes" hidden>
-
-    <div class="disclaimer disclaimer-urgent">
-    </div>
+  <section id="view-symptomes" class="view" role="tabpanel" aria-label="Aide-mémoire symptômes" hidden>
 
     <div class="search-section">
       <label for="search-input-symptomes" class="search-label">
-        Tapez un symptôme
+        Rechercher un symptôme ou un signe clinique
       </label>
       <div class="search-box">
-        <svg class="search-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+        <svg class="search-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
           <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/>
           <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
         </svg>
         <input id="search-input-symptomes" type="text" inputmode="search" autocomplete="off"
-               autocorrect="off" spellcheck="false" placeholder="Exemple : mal de tête, vertiges...">
-        <button class="clear-btn" data-clear="symptomes" aria-label="Effacer la recherche" hidden>✕</button>
+               autocorrect="off" spellcheck="false" placeholder="Ex : fièvre, cystite, vertiges, IEC...">
+        <button class="clear-btn" data-clear="symptomes" type="button" aria-label="Effacer la recherche" hidden>✕</button>
       </div>
       <p class="status-line" id="status-line-symptomes" aria-live="polite"></p>
     </div>
 
-    <section class="results" id="results-symptomes" aria-label="Résultats"></section>
+    <section class="results" id="results-symptomes" aria-label="Résultats symptômes"></section>
+
+    <div class="more-wrap" id="more-wrap-symptomes" hidden>
+      <button type="button" class="more-btn" id="more-btn-symptomes">Afficher plus de résultats</button>
+    </div>
 
     <section class="empty-state" id="empty-state-symptomes">
-      <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
-        <circle cx="32" cy="32" r="30" fill="none" stroke="#C7D6D4" stroke-width="3"/>
-        <path d="M20 32 h24 M32 20 v24" stroke="#C7D6D4" stroke-width="3" stroke-linecap="round" transform="rotate(45 32 32)"/>
-      </svg>
-      <p>Commencez à taper pour voir les informations.</p>
-      <p class="empty-hint">Par exemple : « fièvre » ou « vertiges »</p>
+      <div class="chips-group">
+        <p class="chips-title">Motifs fréquents au comptoir :</p>
+        <div class="chips-list">
+          <button type="button" class="chip-btn" data-suggest="Fièvre">Fièvre</button>
+          <button type="button" class="chip-btn" data-suggest="Brûlures en urinant">Brûlures en urinant</button>
+          <button type="button" class="chip-btn" data-suggest="Mal de gorge">Mal de gorge</button>
+          <button type="button" class="chip-btn" data-suggest="Hypoglycémie">Hypoglycémie</button>
+          <button type="button" class="chip-btn" data-suggest="Saignement de nez">Saignement de nez</button>
+          <button type="button" class="chip-btn" data-suggest="Douleur thoracique">Douleur thoracique</button>
+        </div>
+      </div>
+      <button type="button" class="browse-all-btn" id="browse-all-symptomes">
+        Voir tous les symptômes
+      </button>
     </section>
 
     <section class="no-results" id="no-results-symptomes" hidden>
@@ -174,14 +251,19 @@
 
     <section class="load-error" id="load-error-symptomes" hidden>
       <p><strong>Impossible de charger la liste des symptômes.</strong></p>
-      <p>Vérifiez votre connexion internet, puis rechargez la page.</p>
+      <p>Vérifiez la connexion internet, puis rechargez la page.</p>
     </section>
   </section>
 
 </main>
 
+<button id="back-to-top" class="back-to-top" type="button" aria-label="Revenir en haut de la page" hidden>
+  ↑ Haut
+</button>
+
 <footer class="app-footer">
   <p id="update-info"></p>
+  <p class="footer-source" id="footer-meta">Base AMMPS Maroc · Fonctionne hors connexion</p>
 </footer>
 
 <script src="app.js"></script>

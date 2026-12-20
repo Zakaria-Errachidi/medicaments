@@ -1,12 +1,12 @@
 {
-  "name": "Recherche de médicaments",
-  "short_name": "Médicaments",
-  "description": "Rechercher un médicament par substance ou par nom",
+  "name": "Abdelouahhab ERRACHIDI Para",
+  "short_name": "Pharmacie",
+  "description": "Répertoire de disponibilité des médicaments (AMMPS Maroc), équivalents DCI, interactions alimentaires et aide-mémoire clinique",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#FBFAF7",
-  "theme_color": "#1B5E63",
+  "background_color": "#F6F5F0",
+  "theme_color": "#0F4C4F",
   "orientation": "portrait",
   "lang": "fr",
   "icons": [

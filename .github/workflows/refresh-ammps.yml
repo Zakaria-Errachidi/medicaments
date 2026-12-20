@@ -1,0 +1,43 @@
+name: Refresh AMMPS Morocco Database
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Tous les dimanches à 04h00 UTC
+    - cron: "0 4 * * 0"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-ammps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install scraper dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Scrape latest AMMPS data (~2 min)
+        run: python scripts/scrape_ammps.py --workers 6
+
+      - name: Rebuild optimized dataset & run tests
+        run: |
+          python scripts/build.py
+          python scripts/test_app.py
+
+      - name: Commit updated dataset if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet medicaments.csv data/ sw.js; then
+            git add medicaments.csv data/ sw.js
+            git commit -m "chore(data): mise a jour hebdomadaire base AMMPS Maroc"
+            git push
+          else
+            echo "Aucun changement detecte dans la base AMMPS."
+          fi
