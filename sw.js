@@ -1,5 +1,5 @@
 // Nom de cache mis à jour automatiquement par scripts/build.py
-const CACHE_NAME = "pharmacie-para-202ea4285d";
+const CACHE_NAME = "pharmacie-para-ce90d79a38";
 
 const APP_SHELL = [
   "./",

@@ -543,8 +543,88 @@ main {
   font-size: var(--font-subtitle);
   color: var(--brand);
   font-weight: 700;
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   word-break: break-word;
+}
+
+.dci-label {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.family-row {
+  margin: 0 0 12px;
+}
+
+.family-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #C8DDD9;
+  background: #F1F8F7;
+  color: var(--brand);
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.family-pill-btn:hover {
+  background: var(--brand-soft);
+}
+
+/* Bloc remplaçants directs (même molécule) */
+.replacements-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #F4FAF7;
+  border: 1.5px solid var(--avail-border);
+}
+
+.replacements-title {
+  margin: 0 0 9px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--avail);
+}
+
+.replacements-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.repl-chip {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--avail-border);
+  background: #FFFFFF;
+  color: var(--avail);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.repl-chip:hover {
+  background: var(--avail-bg);
+}
+
+.repl-chip-more {
+  background: var(--avail);
+  border-color: var(--avail);
+  color: #FFFFFF;
+}
+
+.repl-chip-more:hover {
+  background: #0E5433;
 }
 
 /* Liste regroupée des présentations d'une spécialité */

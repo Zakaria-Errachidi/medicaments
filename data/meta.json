@@ -1,9 +1,11 @@
 {
-  "version": "202ea4285d",
+  "version": "ce90d79a38",
   "built_at": "2026-12-20",
   "counts": {
     "medicaments": 9954,
-    "brands": 4198,
+    "brands": 4141,
+    "families": 201,
+    "aliases": 87,
     "available": 4094,
     "restricted": 2157,
     "unavailable": 3703,

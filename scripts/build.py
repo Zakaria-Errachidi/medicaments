@@ -2,6 +2,8 @@
 """
 Pipeline de validation et d'optimisation des données pour l'application
 Abdelouahhab ERRACHIDI Para (Taza, Maroc).
+Intègre les clés DCI canoniques (sans sel), les familles thérapeutiques OMS/ATC
+et les équivalences de marques étrangères fréquentes (ex. Dafalgan -> Paracétamol).
 """
 
 from __future__ import annotations
@@ -14,6 +16,8 @@ import unicodedata
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
+
+from families import FOREIGN_BRAND_ALIASES, canonical_dci_key, classify_family
 
 APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_DIR / "data"
@@ -79,6 +83,8 @@ def build_grouped_medicaments(med_rows: list[dict[str, str]]) -> tuple[dict, dic
     status_to_idx: dict[str, int] = {}
     forme_list: list[str] = []
     forme_to_idx: dict[str, int] = {}
+    family_list: list[str] = []
+    family_to_idx: dict[str, int] = {}
     groups_map: OrderedDict[tuple[str, str], dict] = OrderedDict()
 
     totals = {"total": 0, "available": 0, "restricted": 0, "unavailable": 0}
@@ -101,11 +107,30 @@ def build_grouped_medicaments(med_rows: list[dict[str, str]]) -> tuple[dict, dic
             forme_list.append(forme)
         fm_idx = forme_to_idx[forme]
 
-        key = (normalize_text(nom), normalize_text(substance))
-        if key not in groups_map:
-            groups_map[key] = {"n": nom, "s": substance, "a": 0, "r": 0, "u": 0, "i": []}
+        dci_key = canonical_dci_key(substance)
+        group_key = (normalize_text(nom), dci_key or normalize_text(substance))
 
-        grp = groups_map[key]
+        if group_key not in groups_map:
+            fam = classify_family(substance)
+            fam_idx = -1
+            if fam:
+                if fam not in family_to_idx:
+                    family_to_idx[fam] = len(family_list)
+                    family_list.append(fam)
+                fam_idx = family_to_idx[fam]
+
+            groups_map[group_key] = {
+                "n": nom,
+                "s": substance,
+                "k": dci_key,
+                "f": fam_idx,
+                "a": 0,
+                "r": 0,
+                "u": 0,
+                "i": [],
+            }
+
+        grp = groups_map[group_key]
         grp[cat] += 1
         grp["i"].append([
             "" if row["dosage"] == "-" else row["dosage"],
@@ -126,14 +151,37 @@ def build_grouped_medicaments(med_rows: list[dict[str, str]]) -> tuple[dict, dic
     for grp in groups_map.values():
         grp["i"].sort(key=lambda item: (cat_order[status_cats[item[3]]], item[0], forme_list[item[2]], item[1]))
 
+    # Exporte uniquement les alias de marques étrangères dont la molécule existe dans la base
+    existing_dci_keys = {g["k"] for g in groups_map.values() if g["k"]}
+    compact_aliases: dict[str, dict[str, str]] = {}
+    for alias_key, info in FOREIGN_BRAND_ALIASES.items():
+        dci_k = canonical_dci_key(info["dci"])
+        if dci_k in existing_dci_keys:
+            compact_aliases[alias_key] = {
+                "l": info["label"],
+                "d": info["dci"],
+                "k": dci_k,
+            }
+
+    classified_brands = sum(1 for g in groups_map.values() if g["f"] >= 0)
+    classified_avail = sum(1 for g in groups_map.values() if g["a"] > 0 and g["f"] >= 0)
+    total_avail_brands = sum(1 for g in groups_map.values() if g["a"] > 0)
+
     payload = {
-        "v": 2,
+        "v": 3,
         "statuses": status_list,
         "statusCats": status_cats,
         "formes": forme_list,
+        "families": family_list,
+        "aliases": compact_aliases,
         "groups": list(groups_map.values()),
     }
     totals["brands"] = len(groups_map)
+    totals["families"] = len(family_list)
+    totals["classified_brands"] = classified_brands
+    totals["classified_avail_brands"] = classified_avail
+    totals["total_avail_brands"] = total_avail_brands
+    totals["aliases"] = len(compact_aliases)
     return payload, totals
 
 
@@ -195,6 +243,8 @@ def main() -> None:
         "counts": {
             "medicaments": med_stats["total"],
             "brands": med_stats["brands"],
+            "families": med_stats["families"],
+            "aliases": med_stats["aliases"],
             "available": med_stats["available"],
             "restricted": med_stats["restricted"],
             "unavailable": med_stats["unavailable"],
@@ -206,10 +256,19 @@ def main() -> None:
 
     csv_size = (APP_DIR / "medicaments.csv").stat().st_size
     json_size = med_json_path.stat().st_size
-    reduction = (1 - json_size / csv_size) * 100
+    cov_all = med_stats["classified_brands"] / med_stats["brands"] * 100
+    cov_avail = med_stats["classified_avail_brands"] / max(1, med_stats["total_avail_brands"]) * 100
 
-    print(f"Validation OK : {med_stats['total']} présentations ({med_stats['brands']} spécialités), {len(alim_rows)} aliments, {len(symp_rows)} symptômes.")
-    print(f"Optimisation  : medicaments.csv ({csv_size / 1024:.0f} Ko) -> data/medicaments.min.json ({json_size / 1024:.0f} Ko, -{reduction:.1f}%)")
+    print(
+        f"Validation OK : {med_stats['total']} présentations ({med_stats['brands']} spécialités), "
+        f"{len(alim_rows)} aliments, {len(symp_rows)} symptômes."
+    )
+    print(
+        f"Familles ATC  : {med_stats['families']} familles | "
+        f"couverture {cov_all:.1f}% (total) / {cov_avail:.1f}% (commercialisés) | "
+        f"{med_stats['aliases']} alias marques (ex. Dafalgan -> Paracétamol)"
+    )
+    print(f"Optimisation  : medicaments.csv ({csv_size / 1024:.0f} Ko) -> data/medicaments.min.json ({json_size / 1024:.0f} Ko)")
     print(f"Build hash    : {build_hash}")
 
     if (APP_DIR / "sw.js").exists():

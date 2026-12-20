@@ -401,29 +401,38 @@ function addDetail(dl, label, value, isHTML = false) {
 // Chargement & regroupement des médicaments (JSON rapide + repli CSV)
 // ---------------------------------------------------------------
 
-const availableBrandsBySubstance = new Map();
+const availableBrandsByDci = new Map();
+const availableBrandsByFamily = new Map();
+let foreignBrandAliases = {};
 
-function finalizeGroupedMedicaments(groups) {
-  availableBrandsBySubstance.clear();
+function finalizeGroupedMedicaments(groups, aliasesMap) {
+  availableBrandsByDci.clear();
+  availableBrandsByFamily.clear();
+  foreignBrandAliases = aliasesMap || {};
   let totalPresentations = 0;
 
   for (const grp of groups) {
     totalPresentations += grp.items.length;
-    grp._substanceNorm = normalize(grp.substance);
+    grp._dciKey = grp.dciKey || normalize(grp.substance);
+    grp._familyNorm = normalize(grp.family || "");
     grp._primaryNorm = normalize(grp.nom);
 
     const uniqueDosages = Array.from(new Set(grp.items.map(it => it.dosage).filter(Boolean))).join(" ");
-    const searchStr = normalize(`${grp.nom} ${grp.substance} ${uniqueDosages}`);
+    const searchStr = normalize(`${grp.nom} ${grp.substance} ${grp.family || ""} ${uniqueDosages}`);
     grp._search = searchStr;
     grp._words = searchStr ? searchStr.split(" ") : [];
 
     if (grp.availCount > 0) {
       grp._groupCategory = "available";
       grp._groupPriority = 0;
-      if (grp._substanceNorm) {
-        availableBrandsBySubstance.set(
-          grp._substanceNorm,
-          (availableBrandsBySubstance.get(grp._substanceNorm) || 0) + 1
+      if (grp._dciKey) {
+        if (!availableBrandsByDci.has(grp._dciKey)) availableBrandsByDci.set(grp._dciKey, []);
+        availableBrandsByDci.get(grp._dciKey).push(grp.nom);
+      }
+      if (grp._familyNorm) {
+        availableBrandsByFamily.set(
+          grp._familyNorm,
+          (availableBrandsByFamily.get(grp._familyNorm) || 0) + 1
         );
       }
     } else if (grp.restCount > 0) {
@@ -435,12 +444,17 @@ function finalizeGroupedMedicaments(groups) {
     }
   }
 
+  for (const list of availableBrandsByDci.values()) {
+    list.sort((a, b) => a.localeCompare(b, "fr"));
+  }
+
   return { groups, totalPresentations };
 }
 
 function hydrateFromMinJson(payload) {
   const statusInfos = (payload.statuses || []).map(classifyMedicamentStatus);
   const formes = payload.formes || [];
+  const families = payload.families || [];
   const groups = (payload.groups || []).map(g => {
     const items = (g.i || []).map(tuple => {
       const [dosage, presentation, formeIdx, statusIdx] = tuple;
@@ -457,13 +471,15 @@ function hydrateFromMinJson(payload) {
     return {
       nom: g.n,
       substance: g.s,
+      dciKey: g.k || "",
+      family: typeof g.f === "number" && g.f >= 0 ? families[g.f] || "" : "",
       availCount: g.a || 0,
       restCount: g.r || 0,
       unavailCount: g.u || 0,
       items,
     };
   });
-  return finalizeGroupedMedicaments(groups);
+  return finalizeGroupedMedicaments(groups, payload.aliases || {});
 }
 
 function groupFromRawCsvRows(rows) {
@@ -475,6 +491,8 @@ function groupFromRawCsvRows(rows) {
       map.set(key, {
         nom: r.nom,
         substance: r.substance,
+        dciKey: normalize(r.substance),
+        family: "",
         availCount: 0,
         restCount: 0,
         unavailCount: 0,
@@ -506,7 +524,30 @@ function groupFromRawCsvRows(rows) {
         a.dosage.localeCompare(b.dosage, "fr")
     );
   }
-  return finalizeGroupedMedicaments(groups);
+  return finalizeGroupedMedicaments(groups, {});
+}
+
+function resolveBrandAlias(queryNorm) {
+  if (!queryNorm) return null;
+  const firstWord = queryNorm.split(" ")[0];
+  if (foreignBrandAliases[queryNorm]) return foreignBrandAliases[queryNorm];
+  if (foreignBrandAliases[firstWord]) return foreignBrandAliases[firstWord];
+
+  // Tolérance 1 faute de frappe sur les noms de marques étrangères (ex: "dafalagon" -> "dafalgan")
+  if (firstWord.length >= 5) {
+    let best = null;
+    let bestDist = 3;
+    const maxTol = firstWord.length >= 7 ? 2 : 1;
+    for (const [aliasKey, info] of Object.entries(foreignBrandAliases)) {
+      const dist = levenshteinWithin(firstWord, aliasKey, maxTol);
+      if (dist <= maxTol && dist < bestDist) {
+        bestDist = dist;
+        best = info;
+      }
+    }
+    if (best) return best;
+  }
+  return null;
 }
 
 async function loadMedicamentsDataset() {
@@ -592,6 +633,8 @@ function createMedicamentsSection() {
   let dataReady = false;
   let debounceTimer = null;
   let activeFilter = "all"; // "all" | "available" | "unavailable"
+  let activeDciFilter = null; // filtre strict par clé DCI canonique (remplaçants exacts)
+  let activeFamilyFilter = null; // filtre par famille thérapeutique OMS/ATC
   let currentMatches = [];
   let currentQueryWords = [];
   let renderedCount = 0;
@@ -820,7 +863,7 @@ function createMedicamentsSection() {
     topRow.appendChild(favBtn);
     card.appendChild(topRow);
 
-    // Nom spécialité + DCI
+    // Nom spécialité + Molécule (DCI) + Famille thérapeutique
     const title = document.createElement("h2");
     title.className = "card-title";
     title.innerHTML = highlight(grp.nom, queryWords);
@@ -829,8 +872,22 @@ function createMedicamentsSection() {
     if (grp.substance && grp.substance !== "-") {
       const sub = document.createElement("p");
       sub.className = "card-subtitle";
-      sub.innerHTML = highlight(grp.substance, queryWords);
+      sub.innerHTML = `<span class="dci-label">Molécule : </span>` + highlight(grp.substance, queryWords);
       card.appendChild(sub);
+    }
+
+    if (grp.family) {
+      const famRow = document.createElement("div");
+      famRow.className = "family-row";
+      const famBtn = document.createElement("button");
+      famBtn.type = "button";
+      famBtn.className = "family-pill-btn";
+      famBtn.innerHTML = `Famille : ` + highlight(grp.family, queryWords);
+      famBtn.addEventListener("click", () => {
+        showFamilyResults(grp.family);
+      });
+      famRow.appendChild(famBtn);
+      card.appendChild(famRow);
     }
 
     // Liste des présentations (max 4 visibles par défaut, dépliable en 1 clic)
@@ -872,40 +929,74 @@ function createMedicamentsSection() {
       card.appendChild(toggleBtn);
     }
 
-    // Bouton équivalents disponibles (même DCI)
-    if (grp._substanceNorm && grp.substance && grp.substance !== "-") {
-      const totalAvailBrands = availableBrandsBySubstance.get(grp._substanceNorm) || 0;
-      const otherAvailBrands = grp.availCount > 0 ? totalAvailBrands - 1 : totalAvailBrands;
+    // Remplaçants directs disponibles (même molécule exacte, sans sel)
+    if (grp._dciKey && grp.substance && grp.substance !== "-") {
+      const allAvailNames = availableBrandsByDci.get(grp._dciKey) || [];
+      const otherAvailNames = allAvailNames.filter(n => normalize(n) !== grp._primaryNorm);
 
-      if (otherAvailBrands > 0) {
-        const eqBtn = document.createElement("button");
-        eqBtn.type = "button";
-        eqBtn.className =
-          grp.availCount > 0
-            ? "equiv-btn equiv-btn-secondary"
-            : "equiv-btn equiv-btn-primary";
-        eqBtn.textContent =
-          grp.availCount > 0
-            ? otherAvailBrands === 1
-              ? "Voir 1 autre spécialité disponible (même DCI)"
-              : `Voir les ${otherAvailBrands} autres spécialités disponibles (même DCI)`
-            : otherAvailBrands === 1
-              ? "Voir 1 équivalent disponible (même DCI)"
-              : `Voir les ${otherAvailBrands} équivalents disponibles (même DCI)`;
+      if (otherAvailNames.length > 0) {
+        const box = document.createElement("div");
+        box.className = "replacements-box";
 
-        eqBtn.addEventListener("click", () => {
-          setQuery(grp.substance, {
-            filter: "available",
-            banner: `Équivalents disponibles · ${grp.substance}`,
-            scrollToTop: true,
+        const label = document.createElement("p");
+        label.className = "replacements-title";
+        label.textContent =
+          otherAvailNames.length === 1
+            ? "Remplaçant disponible (même molécule) :"
+            : `Remplaçants disponibles — même molécule (${otherAvailNames.length}) :`;
+        box.appendChild(label);
+
+        const chips = document.createElement("div");
+        chips.className = "replacements-chips";
+        const preview = otherAvailNames.slice(0, 4);
+        for (const name of preview) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "repl-chip";
+          chip.textContent = name;
+          chip.addEventListener("click", () => {
+            setQuery(name, { filter: "all", scrollToTop: true });
           });
-        });
-        card.appendChild(eqBtn);
+          chips.appendChild(chip);
+        }
+
+        if (otherAvailNames.length > 4) {
+          const moreChip = document.createElement("button");
+          moreChip.type = "button";
+          moreChip.className = "repl-chip repl-chip-more";
+          moreChip.textContent = `+ ${otherAvailNames.length - 4} autres →`;
+          moreChip.addEventListener("click", () => {
+            showDciResults(grp._dciKey, grp.substance);
+          });
+          chips.appendChild(moreChip);
+        } else if (grp.availCount === 0) {
+          const allChip = document.createElement("button");
+          allChip.type = "button";
+          allChip.className = "repl-chip repl-chip-more";
+          allChip.textContent = "Tout voir →";
+          allChip.addEventListener("click", () => {
+            showDciResults(grp._dciKey, grp.substance);
+          });
+          chips.appendChild(allChip);
+        }
+
+        box.appendChild(chips);
+        card.appendChild(box);
       } else if (grp.availCount === 0) {
         const noEq = document.createElement("p");
         noEq.className = "no-equiv-note";
-        noEq.textContent = "Aucun équivalent commercialisé avec cette DCI dans la base AMMPS.";
+        noEq.textContent = "Aucun autre médicament commercialisé avec cette molécule exacte.";
         card.appendChild(noEq);
+
+        const famAvailCount = grp._familyNorm ? availableBrandsByFamily.get(grp._familyNorm) || 0 : 0;
+        if (grp.family && famAvailCount > 0) {
+          const famAction = document.createElement("button");
+          famAction.type = "button";
+          famAction.className = "equiv-btn equiv-btn-primary";
+          famAction.textContent = `Voir la même famille : ${grp.family} (${famAvailCount} dispo)`;
+          famAction.addEventListener("click", () => showFamilyResults(grp.family));
+          card.appendChild(famAction);
+        }
       }
     }
 
@@ -938,7 +1029,7 @@ function createMedicamentsSection() {
       return;
     }
 
-    if (trimmed === "") {
+    if (trimmed === "" && !activeDciFilter && !activeFamilyFilter) {
       els.results.innerHTML = "";
       els.status.textContent = "";
       els.empty.hidden = false;
@@ -951,38 +1042,69 @@ function createMedicamentsSection() {
       return;
     }
 
-    const normTrimmed = normalize(trimmed);
-    if (normTrimmed.length < 2) {
-      els.results.innerHTML = "";
-      els.empty.hidden = false;
-      els.noResults.hidden = true;
-      els.moreWrap.hidden = true;
-      els.status.textContent = "Tapez au moins 2 lettres pour lancer la recherche...";
-      return;
-    }
+    let allMatched = [];
+    let queryWords = [];
 
-    els.empty.hidden = true;
-    const queryWords = normTrimmed.split(" ").filter(Boolean);
-
-    const scored = [];
-    for (let i = 0; i < groups.length; i++) {
-      const grp = groups[i];
-      const sc = scoreRecord(grp, normTrimmed, queryWords);
-      if (sc !== null) scored.push({ grp, sc });
-    }
-
-    scored.sort((a, b) => {
-      const aExact = a.sc <= 1 ? 0 : 1;
-      const bExact = b.sc <= 1 ? 0 : 1;
-      if (aExact !== bExact) return aExact - bExact;
-      if (a.grp._groupPriority !== b.grp._groupPriority) {
-        return a.grp._groupPriority - b.grp._groupPriority;
+    if (activeDciFilter) {
+      els.empty.hidden = true;
+      allMatched = groups
+        .filter(g => g._dciKey === activeDciFilter)
+        .sort((a, b) => a._groupPriority - b._groupPriority || a.nom.localeCompare(b.nom, "fr"));
+      queryWords = normalize(trimmed).split(" ").filter(Boolean);
+    } else if (activeFamilyFilter) {
+      els.empty.hidden = true;
+      allMatched = groups
+        .filter(g => g._familyNorm === activeFamilyFilter)
+        .sort((a, b) => a._groupPriority - b._groupPriority || a.nom.localeCompare(b.nom, "fr"));
+      queryWords = normalize(trimmed).split(" ").filter(Boolean);
+    } else {
+      const normTrimmed = normalize(trimmed);
+      if (normTrimmed.length < 2) {
+        els.results.innerHTML = "";
+        els.empty.hidden = false;
+        els.noResults.hidden = true;
+        els.moreWrap.hidden = true;
+        els.status.textContent = "Tapez au moins 2 lettres pour lancer la recherche...";
+        return;
       }
-      if (a.sc !== b.sc) return a.sc - b.sc;
-      return a.grp.nom.localeCompare(b.grp.nom, "fr");
-    });
 
-    const allMatched = scored.map(s => s.grp);
+      els.empty.hidden = true;
+      queryWords = normTrimmed.split(" ").filter(Boolean);
+
+      const scored = [];
+      for (let i = 0; i < groups.length; i++) {
+        const grp = groups[i];
+        const sc = scoreRecord(grp, normTrimmed, queryWords);
+        if (sc !== null) scored.push({ grp, sc });
+      }
+
+      // Si aucune correspondance exacte de marque (ex. "dafalgan", "dafalagon", "mopral"),
+      // résout via la table d'alias vers la molécule officielle au Maroc !
+      const hasDirectBrandMatch = scored.some(s => s.sc <= 1);
+      const aliasInfo = !hasDirectBrandMatch ? resolveBrandAlias(normTrimmed) : null;
+
+      if (aliasInfo) {
+        allMatched = groups
+          .filter(g => g._dciKey === aliasInfo.k)
+          .sort((a, b) => a._groupPriority - b._groupPriority || a.nom.localeCompare(b.nom, "fr"));
+        showContextBanner(`« ${aliasInfo.l} » = Molécule ${aliasInfo.d} — Équivalents au Maroc`);
+        queryWords = normalize(aliasInfo.d).split(" ").filter(Boolean);
+      } else {
+        clearContextBanner();
+        scored.sort((a, b) => {
+          const aExact = a.sc <= 1 ? 0 : 1;
+          const bExact = b.sc <= 1 ? 0 : 1;
+          if (aExact !== bExact) return aExact - bExact;
+          if (a.grp._groupPriority !== b.grp._groupPriority) {
+            return a.grp._groupPriority - b.grp._groupPriority;
+          }
+          if (a.sc !== b.sc) return a.sc - b.sc;
+          return a.grp.nom.localeCompare(b.grp.nom, "fr");
+        });
+        allMatched = scored.map(s => s.grp);
+      }
+    }
+
     updateFilterCounts(allMatched);
     const filtered = filterGroups(allMatched);
 
@@ -1006,12 +1128,36 @@ function createMedicamentsSection() {
 
     renderNextBatch();
 
-    if (allMatched.length > 0 && trimmed.length >= 3) {
+    if (allMatched.length > 0 && trimmed.length >= 3 && !activeDciFilter && !activeFamilyFilter) {
       saveRecentSearch(trimmed);
     }
   }
 
+  function showDciResults(dciKey, displayDci) {
+    activeDciFilter = dciKey;
+    activeFamilyFilter = null;
+    els.input.value = displayDci;
+    els.clearBtn.hidden = false;
+    setFilterUI("available");
+    showContextBanner(`Même molécule · ${displayDci}`);
+    runSearch(displayDci);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function showFamilyResults(familyLabel) {
+    activeDciFilter = null;
+    activeFamilyFilter = normalize(familyLabel);
+    els.input.value = familyLabel;
+    els.clearBtn.hidden = false;
+    setFilterUI("available");
+    showContextBanner(`Famille · ${familyLabel}`);
+    runSearch(familyLabel);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function setQuery(value, options = {}) {
+    activeDciFilter = null;
+    activeFamilyFilter = null;
     els.input.value = value;
     els.clearBtn.hidden = value.length === 0;
     if (options.filter) setFilterUI(options.filter);
@@ -1022,6 +1168,8 @@ function createMedicamentsSection() {
   }
 
   function resetSearch() {
+    activeDciFilter = null;
+    activeFamilyFilter = null;
     els.input.value = "";
     els.clearBtn.hidden = true;
     clearContextBanner();
@@ -1032,6 +1180,8 @@ function createMedicamentsSection() {
 
   els.input.addEventListener("input", () => {
     const val = els.input.value;
+    activeDciFilter = null;
+    activeFamilyFilter = null;
     clearContextBanner();
     els.clearBtn.hidden = val.length === 0;
     clearTimeout(debounceTimer);
@@ -1048,7 +1198,9 @@ function createMedicamentsSection() {
   els.filterBar.querySelectorAll(".filter-btn").forEach(btn => {
     btn.addEventListener("click", () => {
       setFilterUI(btn.dataset.filter);
-      if (els.input.value.trim().length > 0) runSearch(els.input.value);
+      if (els.input.value.trim().length > 0 || activeDciFilter || activeFamilyFilter) {
+        runSearch(els.input.value);
+      }
     });
   });
 
